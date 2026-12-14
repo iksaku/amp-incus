@@ -1,0 +1,12 @@
+[Unit]
+Description=Personal Amp OCI provider on Incus
+
+[Service]
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=ORB_IMAGE=amp-orb
+ExecStart=%h/.local/bin/amp orb provider %h/.local/lib/amp-incus/dispatch.sh
+Restart=always
+RestartSec=10s
+
+[Install]
+WantedBy=default.target

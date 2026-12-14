@@ -1,10 +1,45 @@
 # amp-incus
 
-Build a private Incus VM image from [Amp's official orb image](https://ampcode.com/docs/orbs/self-hosted#docker-image). The builder runs inside a disposable Debian VM. Docker Engine is not required on the host.
+Run [self-hosted Amp orbs](https://ampcode.com/docs/orbs/self-hosted) as unprivileged Incus OCI containers. Each thread has its own filesystem and nested Docker daemon. The provider never starts Docker on the host or launches VMs.
 
-This repository builds and tests the image only. It doesn't register an Amp provider or start threads.
+## Incus prerequisites
 
-## Build and verify
+The dispatcher targets `--project amp-orbs` explicitly. Keep profiles and images private to that project. Use a dedicated managed NAT bridge with port isolation, address filtering and private network restrictions. Incus manages bridge networks and their ACLs in `default` even when their consumers are in another project.
+
+Configure `amp-base` with a root disk, a NIC on the dedicated bridge, `boot.autostart=false`, `security.privileged=false`, `security.nesting=true` and `oci.entrypoint=/usr/bin/sleep infinity`. Create three more profiles with the following limits:
+
+| Profile | limits.cpu | limits.memory |
+| --- | ---: | ---: |
+| tiny | 1 | 2GiB |
+| small (fallback) | 2 | 4GiB |
+| medium | 4 | 8GiB |
+
+Import once. Incus tracks the upstream alias for new orbs. Existing containers retain their files and installed tools when paused, but running processes stop. Project snapshots are not used.
+
+```sh
+incus --project amp-orbs remote add amp-registry https://us-central1-docker.pkg.dev --protocol=oci
+incus --project amp-orbs image copy amp-registry:amp-prod-0/amp-orb/amp-orb:latest local: \
+  --target-project amp-orbs --alias amp-orb --auto-update
+```
+
+## Personal provider
+
+Register the provider once on the controller host. If Amp has already registered it here, skip registration. Add the three profile names verbatim in Settings → Orbs and select `small` as the default size. Keep public portals off. Use a trusted account with Incus access and a lingering systemd user manager.
+
+```sh
+install -Dm755 dispatch.sh ~/.local/lib/amp-incus/dispatch.sh
+install -Dm644 amp-orb-provider.service ~/.config/systemd/user/amp-orb-provider.service
+systemctl --user daemon-reload
+systemctl --user enable --now amp-orb-provider.service
+incus --project amp-orbs list
+journalctl --user -u amp-orb-provider.service -n 30
+```
+
+The controller uses the Amp CLI's stored provider credential. Never put it in a profile or a guest. To test the full integration, start a thread on this provider, write a file in the guest, archive and resume the thread, verify the file survived, then delete the test thread and check the instance disappeared.
+
+## Earlier standalone VM image experiment
+
+The instructions below are independent of the OCI provider. Skip them for self-hosted orbs.
 
 On an amd64 Linux host with Bash, Incus VM support and `qemu-img`, run:
 
