@@ -69,6 +69,7 @@ printf '%s\n' "$ORB_TOKEN" "${AMP_URL:-https://ampcode.com}" | inc exec "$orb" -
     IFS= read -r ORB_TOKEN
     IFS= read -r AMP_URL
     export ORB_TOKEN AMP_URL
-    nohup setsid amp orb bootstrap </dev/null >.cache/amp/bootstrap.log 2>&1 &
+    # Keep the log private, but let sudo git create a readable /etc/gitconfig.
+    (umask 022; exec nohup setsid amp orb bootstrap) </dev/null >.cache/amp/bootstrap.log 2>&1 &
     echo $! >"$pidfile"
     '
